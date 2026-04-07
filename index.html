@@ -1,0 +1,235 @@
+<!--
+=============================================================
+  법률사무소 니케 | 실시간 예약현황 위젯 삽입 코드
+=============================================================
+
+■ 삽입 방법
+  홈페이지 관리자 페이지에서 원하는 위치의 HTML 편집창에
+  아래 코드를 통째로 붙여넣으세요.
+
+  추천 삽입 위치: .sec_visual 섹션 안, 또는 섹션과 섹션 사이
+
+■ 플랫폼별 안내
+  - 워드프레스: 페이지 편집 → '코드 편집기' 모드 → 붙여넣기
+  - 그누보드/영카트: 스킨 HTML 파일 직접 편집
+  - 자체 제작 사이트: 담당 개발자에게 이 파일 전달
+=============================================================
+-->
+
+<!-- ■ STEP 1: 이 <style> 태그를 <head> 안에 넣거나, 위젯 바로 위에 붙여넣기 -->
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&display=swap');
+
+#nike-reservation-widget {
+  background: rgba(13, 30, 48, 0.92);
+  border: 1px solid rgba(67, 128, 214, 0.25);
+  padding: 32px 36px 36px;
+  max-width: 420px;
+  width: 100%;
+  font-family: 'Noto Sans KR', sans-serif;
+  box-sizing: border-box;
+}
+#nike-reservation-widget * { box-sizing: border-box; }
+
+.nk-w-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.nk-w-logo-text { display: flex; flex-direction: column; gap: 2px; }
+.nk-w-logo-main { font-size: 13px; font-weight: 700; color: #fafafa; letter-spacing: 0.04em; }
+.nk-w-logo-sub  { font-family: 'Cormorant Garamond', serif; font-size: 9px; color: #7a8fa8; letter-spacing: 0.22em; }
+
+.nk-w-sub {
+  font-size: 11px; color: #7a8fa8;
+  margin-top: 4px; margin-bottom: 16px; font-weight: 300; letter-spacing: 0.02em;
+}
+.nk-w-headline {
+  font-size: 22px; font-weight: 700;
+  color: #eef2f8; line-height: 1.5;
+  margin-bottom: 0; letter-spacing: -0.02em;
+}
+.nk-w-headline span { color: #91b9f1; }
+
+.nk-w-table-head {
+  display: flex; align-items: center; gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #1a3050;
+}
+.nk-w-live-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #4380d6; flex-shrink: 0;
+  animation: nkPulse 1.8s ease-in-out infinite;
+}
+@keyframes nkPulse { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+.nk-w-table-label { font-size: 10px; color: #91b9f1; letter-spacing: 0.1em; font-weight: 500; }
+
+.nk-w-scroll-outer { height: 210px; overflow: hidden; position: relative; }
+.nk-w-scroll-outer::after {
+  content: ''; position: absolute;
+  bottom: 0; left: 0; right: 0; height: 48px;
+  background: linear-gradient(transparent, rgba(13,30,48,0.95));
+  pointer-events: none; z-index: 2;
+}
+.nk-w-row {
+  display: flex; align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid #0d2035;
+}
+.nk-w-col-cat  { width: 80px; font-size: 12px; color: #eef2f8; font-weight: 500; }
+.nk-w-col-name { width: 48px; font-size: 12px; color: #7a8fa8; }
+.nk-w-col-date { flex: 1;     font-size: 12px; color: #7a8fa8; }
+.nk-w-badge {
+  background: #0d2035; color: #91b9f1;
+  font-size: 9px; font-weight: 600;
+  padding: 3px 8px;
+  border: 1px solid #2a5080;
+  letter-spacing: 0.04em; white-space: nowrap;
+}
+</style>
+
+
+<!-- ■ STEP 2: 위젯을 넣고 싶은 위치에 이 div를 붙여넣기 -->
+<div id="nike-reservation-widget">
+
+  <!-- 헤드라인 -->
+  <div class="nk-w-headline">
+    모두가 같은 답을 드렸나요?<br>
+    <span>당신만의 전략,</span> 니케에 있습니다.
+  </div>
+  <div class="nk-w-sub">어디에서도 들어보지 못하셨을 겁니다.</div>
+
+  <!-- 예약현황 테이블 -->
+  <div class="nk-w-table-head">
+    <div class="nk-w-live-dot"></div>
+    <span class="nk-w-table-label">실시간 상담 예약현황</span>
+  </div>
+  <div class="nk-w-scroll-outer">
+    <div id="nk-w-track"></div>
+  </div>
+
+</div>
+
+
+<!-- ■ STEP 3: 이 <script> 태그를 </body> 바로 위에 넣거나, 위젯 바로 아래에 붙여넣기 -->
+<script>
+(function() {
+  // 홀수일: 성범죄30 강력20 음주20 마약20 경제10 / 짝수일: 성범죄50 강력20 음주10 마약10 경제10
+  var todayDate = new Date().getDate();
+  var isOdd = todayDate % 2 === 1;
+
+  // 홀수: 성범죄40 강력15 음주/교통15 마약20 경제10 (연속제한 보정 포함)
+  // 짝수: 성범죄50 강력20 음주/교통10 마약10 경제10 (연속제한 보정 포함)
+  var categoryPool = isOdd
+    ? ['성범죄','성범죄','성범죄','성범죄','성범죄','성범죄','성범죄','강력범죄','강력범죄','강력범죄','음주/교통','음주/교통','음주/교통','마약','마약','마약','마약','경제범죄','경제범죄']
+    : ['성범죄','성범죄','성범죄','성범죄','성범죄','성범죄','성범죄','성범죄','성범죄','강력범죄','강력범죄','강력범죄','음주/교통','음주/교통','마약','마약','경제범죄','경제범죄'];
+
+  var namePool = [
+    '김**','김**','김**','김**','김**',
+    '이**','이**','이**','이**','이**',
+    '박**','박**','박**','박**','박**',
+    '최**','최**','정**','정**','류**',
+    '홍**','손**','윤**','장**','강**',
+    '조**','오**','한**','서**','신**'
+  ];
+
+  // 성범죄 제외 항목은 연달아 최대 2개까지만 허용
+  function buildShuffled(pool, total) {
+    var result = [];
+    var tries = 0;
+    while (result.length < total && tries < total * 20) {
+      tries++;
+      var candidate = pool[Math.floor(Math.random() * pool.length)];
+      var len = result.length;
+      if (candidate !== '성범죄') {
+        if (len >= 2 && result[len-1] === candidate && result[len-2] === candidate) {
+          continue;
+        }
+      }
+      result.push(candidate);
+    }
+    while (result.length < total) { result.push('성범죄'); }
+    return result;
+  }
+
+  var data = (function() {
+    var result = [];
+    var today = new Date();
+    var totalCount = Math.floor(Math.random() * 16) + 15;
+    var counts = [1, 1, 1, 1, 1];
+    var remaining = totalCount - 5;
+    for (var r = 0; r < remaining; r++) {
+      counts[Math.floor(Math.random() * 5)]++;
+    }
+    var days = [-2, -1, 0, 1, 2];
+    var allCats = buildShuffled(categoryPool, totalCount);
+    var catIdx = 0;
+    for (var idx = 0; idx < days.length; idx++) {
+      var d = days[idx];
+      var date = new Date(today);
+      date.setDate(today.getDate() + d);
+      var yyyy = date.getFullYear();
+      var mm   = String(date.getMonth() + 1).padStart(2, '0');
+      var dd   = String(date.getDate()).padStart(2, '0');
+      var dateStr = yyyy + '-' + mm + '-' + dd;
+      var isPast = d < 0;
+      for (var i = 0; i < counts[idx]; i++) {
+        result.push({
+          cat:    allCats[catIdx++],
+          name:   namePool[Math.floor(Math.random() * namePool.length)],
+          date:   dateStr,
+          isPast: isPast
+        });
+      }
+    }
+    result.sort(function(a, b) { return a.date.localeCompare(b.date); });
+    return result;
+  })();
+
+  var ROW_H = 44;   // 한 줄 높이(px) — 건드리지 마세요
+  var PAUSE = 1300; // 멈춤 시간(ms) — 원하면 조절 가능
+  var MOVE  = 440;  // 이동 속도(ms) — 원하면 조절 가능
+
+  var track = document.getElementById('nk-w-track');
+  if (!track) return;
+
+  // 데이터 두 배로 복사해서 무한 루프 구현
+  data.concat(data).forEach(function(item) {
+    var row = document.createElement('div');
+    row.className = 'nk-w-row';
+    var badgeStyle = item.isPast
+      ? 'background:#2a1f00;color:#e8b84b;border:1px solid #8a6d00;font-size:9px;font-weight:600;padding:3px 8px;letter-spacing:0.04em;white-space:nowrap;'
+      : 'background:#0d2035;color:#91b9f1;border:1px solid #2a5080;font-size:9px;font-weight:600;padding:3px 8px;letter-spacing:0.04em;white-space:nowrap;';
+    var badgeText = item.isPast ? '상담완료' : '예약완료';
+    row.innerHTML =
+      '<span class="nk-w-col-cat">'  + item.cat  + '</span>' +
+      '<span class="nk-w-col-name">' + item.name + '</span>' +
+      '<span class="nk-w-col-date">' + item.date + '</span>' +
+      '<span style="' + badgeStyle + '">' + badgeText + '</span>';
+    track.appendChild(row);
+  });
+
+  var current = 0;
+  var total   = data.length;
+
+  function step() {
+    current++;
+    if (current >= total) current = 0;
+
+    track.style.transition = 'transform ' + MOVE + 'ms cubic-bezier(0.4,0,0.2,1)';
+    track.style.transform  = 'translateY(-' + (current * ROW_H) + 'px)';
+
+    setTimeout(function() {
+      if (current >= total - 1) {
+        track.style.transition = 'none';
+        track.style.transform  = 'translateY(0px)';
+        current = 0;
+      }
+      setTimeout(step, PAUSE);
+    }, MOVE + 60);
+  }
+
+  setTimeout(step, PAUSE);
+})();
+</script>
